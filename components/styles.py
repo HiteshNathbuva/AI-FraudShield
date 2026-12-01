@@ -42,6 +42,10 @@ def _css(t: dict) -> str:
       background: var(--fs-surface) !important; border-right: 1px solid var(--fs-border) !important;
     }}
     [data-testid="stSidebar"] {{ min-width: 296px !important; max-width: 296px !important; }}
+    /* Narrow screens: Streamlit leaves a 40px strip of the collapsed sidebar over the page. Hide it fully. */
+    @media (max-width: 767px) {{
+      [data-testid="stSidebar"][aria-expanded="false"] {{ transform: translateX(-100%) !important; margin-left: 0 !important; }}
+    }}
     [data-testid="stSidebarHeader"] {{ padding-top: .6rem; }}
     [data-testid="stSidebarNav"], [data-testid="stSidebarNavItems"] {{ padding-top: .25rem; }}
     [data-testid="stSidebarNavLink"] {{
