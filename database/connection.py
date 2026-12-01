@@ -1,15 +1,17 @@
-"""SQLite engine and session scope."""
+"""SQLite engine and session scope. Schema creation is additive and never drops tables."""
 
 from __future__ import annotations
 
+import logging
 from contextlib import contextmanager
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
-from config import DATA_DIR, MODEL_DIR, SYNTHETIC_DIR, database_url
+from config import DATA_DIR, LOG_DIR, MODEL_DIR, SYNTHETIC_DIR, database_path, database_url
 from database.models import Base
 
+_LOG = logging.getLogger("fraudshield.db")
 _engine = None
 _Session = None
 
@@ -18,15 +20,15 @@ def _enable_sqlite(dbapi_conn, _connection_record):
     cursor = dbapi_conn.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.execute("PRAGMA busy_timeout=5000")
     cursor.close()
 
 
 def get_engine():
     global _engine, _Session
     if _engine is None:
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        SYNTHETIC_DIR.mkdir(parents=True, exist_ok=True)
-        MODEL_DIR.mkdir(parents=True, exist_ok=True)
+        for folder in (DATA_DIR, SYNTHETIC_DIR, MODEL_DIR, LOG_DIR, database_path().parent):
+            folder.mkdir(parents=True, exist_ok=True)
         _engine = create_engine(database_url(), connect_args={"check_same_thread": False}, future=True)
         event.listen(_engine, "connect", _enable_sqlite)
         _Session = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False, future=True)
@@ -42,20 +44,9 @@ def reset_engine() -> None:
 
 
 def init_db() -> None:
-    from core.settings import ensure_settings
-
-    engine = get_engine()
-    Base.metadata.create_all(engine)
-    with db_session() as db:
-        ensure_settings(db)
-        _ensure_simulation_row(db)
-
-
-def _ensure_simulation_row(db) -> None:
-    from database.models import SimulationState
-
-    if db.get(SimulationState, 1) is None:
-        db.add(SimulationState(id=1, running=False, paused=False, interval_seconds=4, batch_size=1))
+    """Create missing tables. Existing tables and rows are left untouched."""
+    Base.metadata.create_all(get_engine())
+    _LOG.info("Database ready at %s", database_path())
 
 
 @contextmanager

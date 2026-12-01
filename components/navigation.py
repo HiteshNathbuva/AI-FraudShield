@@ -1,32 +1,45 @@
-"""Sidebar navigation. Pages are not exposed as public Streamlit routes."""
+"""Sidebar: brand, theme toggle, and version. Page links come from st.navigation (no radio buttons)."""
 
 from __future__ import annotations
 
 import streamlit as st
 
-from components.cards import LOGO, esc
-from components.theme import theme_toggle
-from core.notification_engine import unread_count
+from config import APP_NAME, APP_TAGLINE, APP_VERSION
+from components.theme import current_theme, set_theme
+from ml.predict import ModelUnavailableError, model_info
 
-MENUS = {
-    "customer": ["Home", "Transactions", "Verification", "Complaints", "Profile"],
-    "bank_staff": ["Dashboard", "Unresponsive cases", "Complaints", "Transactions"],
-    "admin": ["Overview", "Live monitoring", "Model", "Settings", "Activity"],
-}
+PAGES = [
+    ("Dashboard", ":material/space_dashboard:"),
+    ("Analyze Transaction", ":material/add_card:"),
+    ("Bulk CSV Analysis", ":material/upload_file:"),
+    ("Transaction History", ":material/receipt_long:"),
+    ("Model Performance", ":material/query_stats:"),
+    ("Settings", ":material/settings:"),
+]
 
 
-def render_sidebar(actor: dict) -> str:
-    unread = unread_count(actor)
+def _toggle_theme() -> None:
+    set_theme("light" if not st.session_state.get("theme_toggle", True) else "dark")
+
+
+def render_footer() -> None:
+    theme = current_theme()
+    st.session_state["theme_toggle"] = theme == "dark"
     st.sidebar.markdown(
-        f'<div class="fs-hero" style="padding:12px">{LOGO}<div><div class="fs-brand">AI FraudShield</div>'
-        f'<div style="opacity:.75">{esc(actor["full_name"])}</div></div></div>',
+        f'''<div class="fs-brand"><div>
+          <div class="fs-brand-name">{APP_NAME}</div>
+          <div class="fs-brand-tag">{APP_TAGLINE}</div>
+        </div></div>''',
         unsafe_allow_html=True,
     )
-    st.sidebar.caption(f"{actor['role'].replace('_', ' ').title()} · {unread} unread")
-    theme_toggle(actor)
-    page = st.sidebar.radio("Navigate", MENUS[actor["role"]], label_visibility="collapsed")
-    if st.sidebar.button("Sign out", use_container_width=True):
-        st.session_state.pop("user_id", None)
-        st.rerun()
-    st.sidebar.caption("Simulated banks only. No live payments.")
-    return page
+    st.sidebar.toggle("Dark mode", key="theme_toggle", on_change=_toggle_theme, help="Switch between dark and light colours. Your choice is saved.")
+    try:
+        info = model_info()
+        model_line = f"Model ready: {info['algorithm']}"
+    except ModelUnavailableError:
+        model_line = "Model unavailable. See Settings."
+    st.sidebar.markdown(
+        f'<div class="fs-sidebar-foot">Version {APP_VERSION}<br>{model_line}<br>'
+        "Synthetic-data model. Predictions are not confirmations of fraud.</div>",
+        unsafe_allow_html=True,
+    )

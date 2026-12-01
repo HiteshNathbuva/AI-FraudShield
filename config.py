@@ -1,28 +1,39 @@
-"""Runtime paths and operational defaults for AI FraudShield."""
+"""Runtime paths, decision thresholds, and product constants for AI FraudShield."""
 
 from __future__ import annotations
 
 import os
+from datetime import timedelta
 from pathlib import Path
+
+APP_NAME = "AI FraudShield"
+APP_VERSION = "2.0.0"
+APP_TAGLINE = "Machine-learning fraud risk analysis for card transactions"
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
 SYNTHETIC_DIR = DATA_DIR / "synthetic"
-MODEL_DIR = ROOT / "models"
+SAMPLES_DIR = DATA_DIR / "samples"
 KAGGLE_CSV = DATA_DIR / "kaggle" / "creditcard.csv"
+MODEL_DIR = ROOT / "models"
+LOG_DIR = ROOT / "logs"
 
-DEMO_PASSWORD = "Demo@12345"
-PASSWORD_ITERATIONS = 80_000
-
-DEFAULT_REMINDER_SECONDS = 120
-DEFAULT_TIMEOUT_SECONDS = 300
-DEFAULT_RISK_MEDIUM = 0.40
-DEFAULT_RISK_HIGH = 0.70
+# One decision boundary keeps the verdict, the risk bands, and the reported
+# metrics consistent: a probability at or above the cutoff is "potential fraud".
 CLASSIFICATION_CUTOFF = 0.50
+RISK_MEDIUM = 0.50  # MEDIUM band: 50% to below 70%
+RISK_HIGH = 0.70  # HIGH band: 70% and above. LOW is below 50%.
+
+IST_OFFSET = timedelta(hours=5, minutes=30)
+MAX_AMOUNT_INR = 1_000_000
+TRAINING_AMOUNT_MAX_INR = 200_000  # amounts above this are outside the training range (warning only)
+CSV_MAX_BYTES = 5 * 1024 * 1024
+CSV_MAX_ROWS = 5000
+DUPLICATE_WINDOW_SECONDS = 60
 
 DISCLAIMER = (
-    "Educational simulation only. AI FraudShield does not connect to real banks, "
-    "move money, or send real payment alerts. A model score is a risk signal, not proof of fraud."
+    "AI FraudShield provides machine learning-based risk predictions. A potential fraud "
+    "prediction is not confirmation of fraud. Further verification may be required."
 )
 
 

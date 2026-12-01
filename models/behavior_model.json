@@ -1,6 +1,6 @@
 {
   "algorithm": "XGBoost",
-  "trained_at": "2026-12-01T05:51:59+00:00",
+  "trained_at": "2026-12-01T12:36:41+00:00",
   "n_train": 3150,
   "n_test": 1050,
   "features": [
@@ -13,24 +13,71 @@
     "recent_count",
     "merchant_code"
   ],
-  "disclaimer": "Scores come from a synthetic behavioral model. They are not evidence of real-world card-fraud accuracy. Kaggle PCA features are never mixed into this model.",
+  "feature_importance": [
+    {
+      "feature": "amount_to_avg",
+      "importance": 0.3934
+    },
+    {
+      "feature": "merchant_code",
+      "importance": 0.0138
+    },
+    {
+      "feature": "new_device",
+      "importance": 0.0044
+    },
+    {
+      "feature": "unusual_hour",
+      "importance": 0.003
+    },
+    {
+      "feature": "amount",
+      "importance": 0.0029
+    },
+    {
+      "feature": "recent_count",
+      "importance": 0.0015
+    },
+    {
+      "feature": "hour",
+      "importance": -0.0033
+    },
+    {
+      "feature": "unfamiliar_location",
+      "importance": -0.0035
+    }
+  ],
+  "disclaimer": "Scores come from a model trained on SYNTHETIC behavioral data generated in this repository. They are not evidence of real-world card-fraud accuracy. The optional public benchmark (Kaggle PCA features) is a separate model and is never used to score transactions.",
+  "dataset": {
+    "source": "Synthetic behavioral generator (ml/synthetic.py). No real transactions are used.",
+    "contains_real_transactions": false,
+    "generator_seed": 42,
+    "normal_rows_generated": 3500,
+    "fraud_rows_generated": 700,
+    "label_noise_rate": 0.04,
+    "total_rows": 4200,
+    "fraud_rows": 810,
+    "split": "75% train / 25% held-out test, stratified, random_state=42",
+    "csv_file": "data/synthetic/behavior_training.csv"
+  },
   "kaggle": {
     "available": false,
-    "reason": "Place the ULB creditcard.csv at data/kaggle/creditcard.csv to train the separate benchmark."
+    "reason": "Dataset not present. Place the Kaggle creditcard.csv at data/kaggle/creditcard.csv to run this benchmark."
   },
-  "precision": 0.9213,
-  "recall": 0.8119,
-  "f1": 0.8632,
-  "pr_auc": 0.8198,
-  "accuracy_not_for_decision": 0.9505,
+  "precision": 0.9218,
+  "recall": 0.8168,
+  "f1": 0.8661,
+  "pr_auc": 0.8196,
+  "roc_auc": 0.9011,
+  "accuracy_not_for_decision": 0.9514,
   "confusion_matrix": [
     [
       834,
       14
     ],
     [
-      38,
-      164
+      37,
+      165
     ]
   ],
   "cutoff": 0.5,

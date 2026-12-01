@@ -1,13 +1,18 @@
 [client]
 toolbarMode = "minimal"
+showErrorDetails = false
 
 [theme]
 base = "dark"
 primaryColor = "#2dd4bf"
 backgroundColor = "#0b1220"
-secondaryBackgroundColor = "#121a2b"
-textColor = "#e8eef9"
+secondaryBackgroundColor = "#111b2e"
+textColor = "#e6edf7"
 font = "sans serif"
 
 [browser]
 gatherUsageStats = false
+
+[server]
+headless = true
+maxUploadSize = 5

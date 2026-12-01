@@ -35,8 +35,9 @@ htmlcov/
 *.pickle
 *.tmp
 
-# Logs
+# Logs and runtime folders
 *.log
+logs/
 
 # OS files
 .DS_Store
@@ -44,16 +45,31 @@ Thumbs.db
 desktop.ini
 
 
-# Local database
+# Local database (runtime data; never commit records)
 *.db
 *.sqlite
 *.sqlite3
 
-# Trained model artifacts
-*.joblib
+# Trained model artifacts: the shipped model is tracked explicitly below
 *.pkl
 *.pickle
+!models/behavior_model.joblib
 
 # Generated datasets
 data/raw/
 data/processed/
+
+# Optional public benchmark (ULB creditcard.csv is large and licensed by Kaggle)
+data/kaggle/
+
+# Secrets and local environment
+secrets.toml
+*.pem
+*.key
+
+# Temporary and scratch files
+*.tmp
+*.bak
+.tmp/
+tmp/
+.DS_Store

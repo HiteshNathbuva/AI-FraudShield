@@ -8,12 +8,15 @@ import pandas as pd
 from ml.preprocessing import FEATURES, MERCHANT_CATEGORIES
 
 
+LABEL_NOISE_RATE = 0.04  # share of rows whose label is flipped to keep the task realistic
+
+
 def generate_behavior_frame(n_normal: int = 3500, n_fraud: int = 700, seed: int = 42) -> pd.DataFrame:
     """Build a labeled frame. Callers must drop fraud_label before training."""
     rng = np.random.default_rng(seed)
     rows = [_normal(rng) for _ in range(n_normal)] + [_fraud(rng) for _ in range(n_fraud)]
     frame = pd.DataFrame(rows)
-    flip = rng.random(len(frame)) < 0.04
+    flip = rng.random(len(frame)) < LABEL_NOISE_RATE
     frame.loc[flip, "fraud_label"] = 1 - frame.loc[flip, "fraud_label"]
     return frame.sample(frac=1.0, random_state=seed).reset_index(drop=True)
 
