@@ -57,3 +57,6 @@ desktop.ini
 # Generated datasets
 data/raw/
 data/processed/
+
+# Optional public benchmark (ULB creditcard.csv is large and licensed by Kaggle)
+data/kaggle/

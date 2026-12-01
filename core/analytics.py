@@ -58,7 +58,12 @@ def bank_home(actor: dict) -> dict:
             .count()
         )
         reported = db.query(Complaint).filter(Complaint.bank_id == bank_id).count()
+        risk = {"LOW": 0, "MEDIUM": 0, "HIGH": 0}
+        for txn in txns:
+            category = txn.prediction.risk_category if txn.prediction else "LOW"
+            risk[category] = risk.get(category, 0) + 1
         return {
+            "risk": [{"risk": key, "count": risk.get(key, 0)} for key in ("LOW", "MEDIUM", "HIGH")],
             "bank_code": bank.code,
             "bank_name": bank.name,
             "email": bank.email,
@@ -119,4 +124,6 @@ def admin_home(actor: dict) -> dict:
 
 def model_page(actor: dict) -> dict:
     require_role(actor, "admin")
-    return model_report()
+    report = model_report()
+    report.setdefault("feature_importance", [])
+    return report

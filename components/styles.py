@@ -107,6 +107,18 @@ def inject_css(theme: str) -> None:
         div[data-testid="stForm"] {{
           background: {color["card"]}; border: 1px solid {color["line"]}; border-radius: 16px; padding: 12px 14px 4px;
         }}
+        .fs-page h2 {{ margin: 2px 0 2px; font-size: 1.6rem; }}
+        .fs-page p {{ margin: 0 0 14px; color: {color["muted"]}; }}
+        .fs-muted {{ color: {color["muted"]}; font-size: .85rem; }}
+        .fs-amount {{ font-family: Outfit, sans-serif; font-size: 1.9rem; font-weight: 700; margin: 2px 0; }}
+        .fs-row {{ display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }}
+        .fs-bar {{ height: 10px; border-radius: 999px; background: {color["line"]}; overflow: hidden; margin: 10px 0 4px; }}
+        .fs-bar > span {{ display: block; height: 100%; border-radius: 999px; transition: width .4s ease; }}
+        .fs-list {{ margin: 6px 0 0 18px; padding: 0; color: {color["text"]}; }}
+        .fs-list li {{ margin-bottom: 4px; }}
+        .fs-notif {{ margin-bottom: 8px; padding: 10px 14px; }}
+        .fs-notif.unread {{ border-left: 4px solid {color["accent"]}; }}
+        div[data-testid="stMetric"] {{ background: {color["card"]}; border: 1px solid {color["line"]}; border-radius: 14px; padding: 10px 14px; }}
         @keyframes fs-rise {{
           from {{ opacity: 0; transform: translateY(8px); }}
           to {{ opacity: 1; transform: none; }}
@@ -116,6 +128,7 @@ def inject_css(theme: str) -> None:
           50% {{ opacity: .55; }}
         }}
         @media (max-width: 800px) {{
+          .fs-row {{ flex-direction: column; }}
           .fs-hero {{ flex-direction: column; align-items: flex-start; }}
           .fs-hero h1 {{ font-size: 1.45rem; }}
           .fs-kpis {{ grid-template-columns: 1fr 1fr; }}

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import numpy as np
 from sklearn.metrics import (
+    accuracy_score,
     average_precision_score,
     confusion_matrix,
     f1_score,
     precision_score,
     recall_score,
-    accuracy_score,
+    roc_auc_score,
 )
 
 
@@ -22,6 +23,7 @@ def evaluate_binary(model, x_test, y_test, cutoff: float = 0.5) -> dict:
         "recall": round(float(recall_score(y_test, predictions, zero_division=0)), 4),
         "f1": round(float(f1_score(y_test, predictions, zero_division=0)), 4),
         "pr_auc": round(float(average_precision_score(y_test, probabilities)), 4),
+        "roc_auc": round(float(roc_auc_score(y_test, probabilities)), 4),
         "accuracy_not_for_decision": round(float(accuracy_score(y_test, predictions)), 4),
         "confusion_matrix": matrix.astype(int).tolist(),
         "cutoff": cutoff,

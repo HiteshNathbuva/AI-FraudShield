@@ -1,19 +1,26 @@
-﻿"""AI FraudShield entry point."""
+"""AI FraudShield entry point."""
+
 from __future__ import annotations
+
 import streamlit as st
+
 from components.styles import inject_css
 from components.theme import ensure_theme
 from core.authentication import get_actor
 from database.connection import init_db
 from database.seed import seed_if_empty
 from portal.auth_screen import render_auth
+from portal.live import background_engine
 
-st.set_page_config(page_title="AI FraudShield", page_icon="shield", layout="wide")
+st.set_page_config(page_title="AI FraudShield", page_icon="🛡️", layout="wide")
 
 try:
     init_db()
     seed_if_empty()
-except Exception as exc:
+    from ml.train import ensure_model
+
+    ensure_model()
+except Exception as exc:  # noqa: BLE001
     st.error(f"Database initialization failed: {exc}")
     st.stop()
 
@@ -28,9 +35,11 @@ if actor is None:
     render_auth()
     st.stop()
 
-from components.navigation import render_sidebar
+from components.navigation import render_sidebar  # noqa: E402
 
 page = render_sidebar(actor)
+# Keeps the simulator and verification timers running on every page.
+background_engine()
 
 if actor["role"] == "customer":
     from portal.customer import render as render_portal
@@ -39,4 +48,4 @@ elif actor["role"] == "bank_staff":
 else:
     from portal.admin import render as render_portal
 
-render_portal(actor)
+render_portal(actor, page)

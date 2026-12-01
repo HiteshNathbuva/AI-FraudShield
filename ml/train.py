@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import joblib
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.inspection import permutation_importance
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -35,6 +36,7 @@ def train_and_save(n_normal: int = 3500, n_fraud: int = 700) -> dict:
     pipeline = Pipeline([("scaler", StandardScaler()), ("clf", clf)])
     pipeline.fit(x_train, y_train)
     metrics = evaluate_binary(pipeline, x_test, y_test)
+    importance = _feature_importance(pipeline, x_test, y_test)
     trained_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     payload = {
         "pipeline": pipeline,
@@ -52,6 +54,7 @@ def train_and_save(n_normal: int = 3500, n_fraud: int = 700) -> dict:
         "n_train": int(len(x_train)),
         "n_test": int(len(x_test)),
         "features": FEATURES,
+        "feature_importance": importance,
         "disclaimer": DISCLAIMER,
         "kaggle": train_kaggle_benchmark(),
         **metrics,
@@ -61,6 +64,15 @@ def train_and_save(n_normal: int = 3500, n_fraud: int = 700) -> dict:
 
     clear_model_cache()
     return report
+
+
+def _feature_importance(pipeline, x_test, y_test) -> list[dict]:
+    """Model-agnostic permutation importance on the held-out split, ranked high to low."""
+    result = permutation_importance(
+        pipeline, x_test, y_test, scoring="average_precision", n_repeats=5, random_state=42
+    )
+    ranked = sorted(zip(FEATURES, result.importances_mean), key=lambda pair: pair[1], reverse=True)
+    return [{"feature": name, "importance": round(float(value), 4)} for name, value in ranked]
 
 
 def ensure_model() -> dict:
@@ -111,7 +123,8 @@ def train_kaggle_benchmark() -> dict:
     if missing:
         return {"available": False, "reason": f"Kaggle file is missing columns: {missing}"}
     fraud = frame[frame["Class"] == 1]
-    normal = frame[frame["Class"] == 0].sample(n=min(len(frame), 40000), random_state=42)
+    normal_pool = frame[frame["Class"] == 0]
+    normal = normal_pool.sample(n=min(len(normal_pool), 40000), random_state=42)
     sample = pd.concat([normal, fraud], ignore_index=True)
     features = [column for column in required if column != "Class"]
     x_train, x_test, y_train, y_test = train_test_split(

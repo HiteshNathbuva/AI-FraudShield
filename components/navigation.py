@@ -1,4 +1,4 @@
-"""Sidebar navigation. Pages are not exposed as public Streamlit routes."""
+"""Sidebar navigation. Each menu item renders exactly one page."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from core.notification_engine import unread_count
 
 MENUS = {
     "customer": ["Home", "Transactions", "Verification", "Complaints", "Profile"],
-    "bank_staff": ["Dashboard", "Unresponsive cases", "Complaints", "Transactions"],
+    "bank_staff": ["Dashboard", "Verification cases", "Complaints", "Transactions"],
     "admin": ["Overview", "Live monitoring", "Model", "Settings", "Activity"],
 }
 
@@ -24,8 +24,8 @@ def render_sidebar(actor: dict) -> str:
     )
     st.sidebar.caption(f"{actor['role'].replace('_', ' ').title()} · {unread} unread")
     theme_toggle(actor)
-    page = st.sidebar.radio("Navigate", MENUS[actor["role"]], label_visibility="collapsed")
-    if st.sidebar.button("Sign out", use_container_width=True):
+    page = st.sidebar.radio("Navigate", MENUS[actor["role"]], label_visibility="collapsed", key=f"nav-{actor['role']}")
+    if st.sidebar.button("Sign out", width="stretch"):
         st.session_state.pop("user_id", None)
         st.rerun()
     st.sidebar.caption("Simulated banks only. No live payments.")
