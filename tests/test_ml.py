@@ -1,149 +1,143 @@
-"""Model contract, scoring bands, and training report."""
+"""Model contract, feature derivation, verdict thresholds, and the verified report."""
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
-import pandas as pd
 import pytest
 
-from ml import predict
-from ml.preprocessing import FEATURES, explain, merchant_code, to_frame
-from ml.synthetic import feature_matrix, generate_behavior_frame
+from config import CLASSIFICATION_CUTOFF, RISK_HIGH, RISK_MEDIUM
+from ml.predict import ModelUnavailableError, load_bundle, load_metrics, risk_category, score_features, score_rows, verdict
+from ml.preprocessing import FEATURES, MERCHANT_CATEGORIES, build_features, explain, merchant_code, to_frame
 
 
-def test_feature_contract_has_no_label_column():
-    frame = generate_behavior_frame(n_normal=200, n_fraud=50, seed=1)
-    x, y = feature_matrix(frame)
-    assert list(x.columns) == FEATURES
-    assert "fraud_label" not in x.columns
-    assert set(y.unique()) <= {0, 1}
+def _features(**overrides):
+    base = dict(
+        amount=850, customer_avg_amount=900, hour_ist=13, usual_hour_start=9, usual_hour_end=21,
+        transaction_city="Pune", home_city="Pune", channel="Mobile App", usual_channel="Mobile App",
+        recent_count=0, merchant_category="Groceries",
+    )
+    base.update(overrides)
+    return build_features(**base)
 
 
-def test_to_frame_refuses_label_fields():
-    record = {name: 1 for name in FEATURES}
-    record["fraud_label"] = 1
+def test_feature_contract_is_the_eight_behavioural_features():
+    assert FEATURES == [
+        "amount", "hour", "amount_to_avg", "unusual_hour", "unfamiliar_location",
+        "new_device", "recent_count", "merchant_code",
+    ]
+    assert len(MERCHANT_CATEGORIES) == 8
+
+
+def test_trained_bundle_matches_the_feature_contract():
+    bundle = load_bundle()
+    assert list(bundle["features"]) == FEATURES
+    assert bundle["algorithm"] in {"XGBoost", "HistGradientBoosting"}
+
+
+def test_build_features_derivations():
+    row = _features(amount=1800, customer_avg_amount=900, hour_ist=23, transaction_city="  mumbai ", home_city="Mumbai",
+                    channel="Web", usual_channel="Mobile App", recent_count=4, merchant_category="Electronics")
+    assert row["amount_to_avg"] == 2.0
+    assert row["unusual_hour"] == 1
+    assert row["unfamiliar_location"] == 0  # case and spacing do not count as a different city
+    assert row["new_device"] == 1
+    assert row["recent_count"] == 4
+    assert row["merchant_code"] == MERCHANT_CATEGORIES.index("Electronics")
+
+
+def test_build_features_normal_case():
+    row = _features()
+    assert row["unusual_hour"] == 0 and row["unfamiliar_location"] == 0 and row["new_device"] == 0
+    assert row["amount_to_avg"] == round(850 / 900, 4)
+
+
+def test_unknown_merchant_is_an_error_not_a_silent_default():
     with pytest.raises(ValueError):
-        to_frame([record])
+        merchant_code("Casino")
 
 
-def test_unknown_merchant_category_maps_to_zero():
-    assert merchant_code("Not a category") == 0
-    assert merchant_code("Travel") == 7
+def test_to_frame_keeps_order_and_rejects_label_fields():
+    record = _features()
+    frame = to_frame([record])
+    assert list(frame.columns) == FEATURES
+    assert all(frame.dtypes == "float64")
+    with pytest.raises(ValueError):
+        to_frame([{**record, "fraud_label": 1}])
 
 
-def test_explain_reports_no_anomaly_for_typical_purchase():
-    features = {
-        "amount": 1000,
-        "hour": 12,
-        "amount_to_avg": 1.0,
-        "unusual_hour": 0,
-        "unfamiliar_location": 0,
-        "new_device": 0,
-        "recent_count": 0,
-        "merchant_code": 0,
-    }
-    assert explain(features) == ["No behavioral anomaly versus this customer’s profile"]
+def test_verdict_and_risk_thresholds_are_documented_values():
+    assert CLASSIFICATION_CUTOFF == 0.5 and RISK_MEDIUM == 0.5 and RISK_HIGH == 0.7
+    assert verdict(0.49) == "LEGITIMATE" and verdict(0.50) == "POTENTIAL_FRAUD"
+    assert risk_category(0.49) == "LOW"
+    assert risk_category(0.50) == "MEDIUM"
+    assert risk_category(0.69) == "MEDIUM"
+    assert risk_category(0.70) == "HIGH"
 
 
-def test_explain_lists_each_anomaly():
-    features = {
-        "amount": 90000,
-        "hour": 2,
-        "amount_to_avg": 9.0,
-        "unusual_hour": 1,
-        "unfamiliar_location": 1,
-        "new_device": 1,
-        "recent_count": 4,
-        "merchant_code": 7,
-    }
-    notes = " ".join(explain(features))
-    for fragment in ("9.0×", "outside", "does not match", "new for this customer", "short window", "Travel"):
-        assert fragment in notes
+def test_scoring_returns_probabilities_and_is_deterministic():
+    rows = [_features(), _features(amount=95000, customer_avg_amount=1200, hour_ist=3, transaction_city="Mumbai",
+                                  channel="Web", recent_count=5, merchant_category="Electronics")]
+    first = score_rows(rows)
+    second = score_rows(rows)
+    assert first == second
+    assert all(0.0 <= p <= 1.0 for p in first)
+    assert first[1] > first[0]
 
 
-class _FakePipeline:
-    def __init__(self, probability: float):
-        self.probability = probability
-
-    def predict_proba(self, frame):
-        return np.array([[1 - self.probability, self.probability] for _ in range(len(frame))])
-
-
-@pytest.mark.parametrize(
-    ("probability", "risk", "prediction"),
-    [(0.10, "LOW", "LIKELY_LEGITIMATE"), (0.55, "MEDIUM", "SUSPICIOUS"), (0.95, "HIGH", "SUSPICIOUS")],
-)
-def test_risk_bands_follow_thresholds(monkeypatch, probability, risk, prediction):
-    features = {name: 0 for name in FEATURES}
-    features["amount"] = 100.0
-    monkeypatch.setattr(predict, "load_bundle", lambda: {"pipeline": _FakePipeline(probability), "algorithm": "fake", "trained_at": "now"})
-    result = predict.score_features(features, medium=0.40, high=0.70)
-    assert result["risk_category"] == risk
-    assert result["model_prediction"] == prediction
-    assert 0.0 <= result["probability"] <= 1.0
+def test_risk_and_typical_examples_get_the_expected_verdicts():
+    typical = score_features(_features())
+    risky = score_features(_features(amount=95000, customer_avg_amount=1200, hour_ist=3, transaction_city="Mumbai",
+                                    channel="Web", recent_count=5, merchant_category="Electronics"))
+    assert typical["verdict"] == "LEGITIMATE"
+    assert risky["verdict"] == "POTENTIAL_FRAUD"
 
 
-def test_trained_model_report_is_complete_and_useful(seeded):
-    report = predict.load_metrics()
-    for key in ("precision", "recall", "f1", "pr_auc", "roc_auc", "confusion_matrix", "feature_importance"):
-        assert key in report
-    assert report["pr_auc"] > 0.6
-    assert report["roc_auc"] > 0.85
-    assert report["recall"] > 0.5
-    assert [row["feature"] for row in report["feature_importance"]] and len(report["feature_importance"]) == len(FEATURES)
-    importances = [row["importance"] for row in report["feature_importance"]]
-    assert importances == sorted(importances, reverse=True)
-    assert report["kaggle"]["available"] is False
+def test_explanations_describe_inputs_without_claiming_fraud():
+    notes = explain(_features(amount=95000, customer_avg_amount=1200, hour_ist=3, transaction_city="Mumbai", channel="Web", recent_count=5, merchant_category="Electronics", usual_hour_start=9, usual_hour_end=21))
+    joined = " ".join(notes).lower()
+    assert "fraud" not in joined
+    assert "outside the customer" in joined
 
 
-def test_synthetic_fraud_is_separable_by_ratio():
-    frame = generate_behavior_frame(n_normal=500, n_fraud=200, seed=3)
-    fraud = frame[frame["fraud_label"] == 1]["amount_to_avg"].median()
-    normal = frame[frame["fraud_label"] == 0]["amount_to_avg"].median()
-    assert fraud > normal * 3
-    assert isinstance(frame, pd.DataFrame)
+def test_report_is_internally_consistent():
+    report = load_metrics()
+    assert report is not None
+    cm = np.array(report["confusion_matrix"])
+    assert cm.sum() == report["test_rows"]
+    tn, fp, fn, tp = cm.ravel()
+    assert report["precision"] == pytest.approx(tp / (tp + fp), abs=1e-4)
+    assert report["recall"] == pytest.approx(tp / (tp + fn), abs=1e-4)
+    assert report["test_positives"] == fn + tp
+    assert report["dataset"]["contains_real_transactions"] is False
+    assert report["cutoff"] == CLASSIFICATION_CUTOFF
 
 
-def _fake_kaggle_csv(path, rows=1500, fraud_every=30):
-    rng = np.random.default_rng(0)
-    data = {"Time": np.arange(rows, dtype=float), "Amount": rng.uniform(1, 500, rows)}
-    for index in range(1, 29):
-        data[f"V{index}"] = rng.normal(size=rows)
-    frame = pd.DataFrame(data)
-    labels = np.zeros(rows, dtype=int)
-    labels[::fraud_every] = 1
-    frame["V1"] = frame["V1"] + labels * 3.0
-    frame["Class"] = labels
-    frame.to_csv(path, index=False)
-
-
-def test_kaggle_benchmark_is_reported_separately(tmp_path, monkeypatch):
+def test_training_is_reproducible_and_writes_a_matching_report(tmp_path, model_env):
+    monkeypatch = model_env
     import ml.train as train
 
-    csv = tmp_path / "creditcard.csv"
-    _fake_kaggle_csv(csv)
-    monkeypatch.setattr(train, "KAGGLE_CSV", csv)
-    result = train.train_kaggle_benchmark()
-    assert result["available"] is True
-    assert result["algorithm"] == "HistGradientBoosting"
-    assert "not used to score simulated customer transactions" in result["note"]
-    assert 0.0 <= result["pr_auc"] <= 1.0
+    monkeypatch.setattr(train, "SYNTHETIC_DIR", tmp_path / "synthetic")
+    monkeypatch.setenv("FRAUDSHIELD_MODEL", str(tmp_path / "m.joblib"))
+    first = train.train_and_save(n_normal=600, n_fraud=150)
+    second = train.train_and_save(n_normal=600, n_fraud=150)
+    assert first["confusion_matrix"] == second["confusion_matrix"]
+    assert first["pr_auc"] == second["pr_auc"]
+    written = json.loads((tmp_path / "m.json").read_text())
+    assert written["trained_at"] == second["trained_at"]
+    assert (tmp_path / "synthetic" / "behavior_training.csv").exists()
 
 
-def test_kaggle_benchmark_rejects_missing_columns(tmp_path, monkeypatch):
-    import ml.train as train
-
-    csv = tmp_path / "creditcard.csv"
-    pd.DataFrame({"Time": [1.0], "Class": [0]}).to_csv(csv, index=False)
-    monkeypatch.setattr(train, "KAGGLE_CSV", csv)
-    result = train.train_kaggle_benchmark()
-    assert result["available"] is False
-    assert "missing columns" in result["reason"]
+def test_missing_model_is_a_clear_error_never_a_substitute(model_env, tmp_path):
+    model_env.setenv("FRAUDSHIELD_MODEL", str(tmp_path / "absent.joblib"))
+    with pytest.raises(ModelUnavailableError, match="not found"):
+        score_rows([_features()])
 
 
-def test_ensure_model_reuses_existing_artifacts(seeded):
-    from ml.train import ensure_model
-
-    report = ensure_model()
-    assert report["algorithm"] in {"XGBoost", "HistGradientBoosting"}
-    assert report["n_test"] > 0
+def test_corrupt_model_is_rejected(model_env, tmp_path):
+    bad = tmp_path / "bad.joblib"
+    bad.write_bytes(b"not a model")
+    model_env.setenv("FRAUDSHIELD_MODEL", str(bad))
+    with pytest.raises(ModelUnavailableError):
+        load_bundle()

@@ -1,220 +1,90 @@
-"""Shared presentation pieces. User-supplied text is escaped before HTML."""
+"""HTML building blocks. Every piece of user-supplied text is escaped before rendering."""
 
 from __future__ import annotations
 
 import html
+from typing import Iterable, Sequence
 
-import pandas as pd
 import streamlit as st
 
 from config import DISCLAIMER
-from core.notification_engine import list_notifications, mark_all_read
-from core.utils import inr
 
-LOGO = """
-<svg width="46" height="46" viewBox="0 0 64 64" aria-hidden="true">
-  <defs>
-    <linearGradient id="fs" x1="10" y1="4" x2="54" y2="60" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#2dd4bf"/><stop offset="1" stop-color="#60a5fa"/>
-    </linearGradient>
-  </defs>
-  <path d="M32 4L56 14V30C56 45 45 55 32 60C19 55 8 45 8 30V14L32 4Z" fill="url(#fs)"/>
-  <path d="M22 33l7 7 14-16" fill="none" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
-"""
-
-BADGE_CLASS = {
-    "LOW": "fs-low",
-    "MEDIUM": "fs-medium",
-    "HIGH": "fs-high",
-    "SUSPICIOUS": "fs-high",
-    "LIKELY_LEGITIMATE": "fs-ok",
-    "COMPLETED": "fs-ok",
-    "AUTHORIZED": "fs-ok",
-    "CONFIRMED_BY_CUSTOMER": "fs-ok",
-    "AWAITING_RESPONSE": "fs-medium",
-    "PENDING_VERIFICATION": "fs-medium",
-    "PENDING_REVIEW": "fs-medium",
-    "NO_RESPONSE": "fs-medium",
-    "HELD_FOR_REVIEW": "fs-high",
-    "DENIED_BY_CUSTOMER": "fs-high",
-    "DECLINED": "fs-high",
-    "ROUTED_TO_BANK": "fs-medium",
-    "UNDER_INVESTIGATION": "fs-medium",
-    "ACTION_TAKEN": "fs-ok",
-    "RESOLVED": "fs-ok",
-    "OPEN": "fs-medium",
-    "NOT_REQUIRED": "fs-neutral",
-    "NORMAL": "fs-ok",
-    "FRAUD": "fs-high",
-}
-
-RISK_COLOR = {"LOW": "#10b981", "MEDIUM": "#f59e0b", "HIGH": "#f43f5e"}
+LEGIT_LABEL = "LEGITIMATE TRANSACTION"
+FRAUD_LABEL = "POTENTIAL FRAUD DETECTED"
+RISK_LEGEND = "Risk category: LOW below 50%, MEDIUM 50% to below 70%, HIGH 70% and above."
 
 
 def esc(value) -> str:
-    return html.escape(str(value if value is not None else "—"))
+    return html.escape("" if value is None else str(value), quote=True)
 
 
-def badge(value: str) -> str:
-    label = str(value or "—")
-    kind = BADGE_CLASS.get(label, "fs-neutral")
-    return f'<span class="fs-badge {kind}">{esc(label.replace("_", " "))}</span>'
+def render(markup: str) -> None:
+    st.markdown(markup, unsafe_allow_html=True)
 
 
-def page_title(title: str, caption: str = "") -> None:
-    sub = f"<p>{esc(caption)}</p>" if caption else ""
-    st.markdown(f'<div class="fs-page"><h2>{esc(title)}</h2>{sub}</div>', unsafe_allow_html=True)
+def page_header(title: str, subtitle: str = "") -> None:
+    sub = f'<p class="fs-page-sub">{esc(subtitle)}</p>' if subtitle else ""
+    render(f"<h1>{esc(title)}</h1>{sub}")
 
 
-
-def kpis(items: list[tuple[str, str, str]]) -> None:
-    cards = "".join(
-        f'<div class="fs-kpi"><span>{esc(label)}</span><strong>{esc(value)}</strong><span>{esc(note)}</span></div>'
+def kpi_grid(items: Iterable[tuple[str, str, str]]) -> None:
+    tiles = "".join(
+        f'<div class="fs-card" style="margin:0"><div class="fs-kpi-label">{esc(label)}</div>'
+        f'<div class="fs-kpi-value">{esc(value)}</div><div class="fs-kpi-note">{esc(note)}</div></div>'
         for label, value, note in items
     )
-    st.markdown(f'<div class="fs-kpis">{cards}</div>', unsafe_allow_html=True)
+    render(f'<div class="fs-kpi-grid">{tiles}</div>')
 
 
+def risk_badge(category: str) -> str:
+    return f'<span class="fs-badge fs-badge-{esc(category)}">{esc(category)} RISK</span>'
 
-def empty(title: str, body: str) -> None:
-    st.markdown(f'<div class="fs-note"><strong>{esc(title)}</strong><br>{esc(body)}</div>', unsafe_allow_html=True)
+
+def verdict_banner(verdict: str, probability: float, category: str) -> None:
+    is_fraud = verdict == "POTENTIAL_FRAUD"
+    css = "fs-verdict-fraud" if is_fraud else "fs-verdict-legit"
+    title = FRAUD_LABEL if is_fraud else LEGIT_LABEL
+    sub = (
+        f"Model probability {probability * 100:.1f}%. This is a risk prediction, not a confirmed fraud finding."
+        if is_fraud
+        else f"Model probability {probability * 100:.1f}%. No fraud signal above the decision cutoff of 50%."
+    )
+    render(
+        f'<div class="fs-verdict {css}" role="status">'
+        f'<div class="fs-verdict-title">{esc(title)}</div>'
+        f'<div class="fs-verdict-sub">{esc(sub)} {risk_badge(category)}</div></div>'
+    )
 
 
 def disclaimer() -> None:
-    st.caption(DISCLAIMER)
+    render(f'<div class="fs-disclaimer">{esc(DISCLAIMER)}</div>')
 
 
-def risk_bar(probability, risk: str | None) -> None:
-    """Visual score for the model. It is a risk signal, never a verdict."""
-    pct = 0.0 if probability is None else max(0.0, min(100.0, float(probability) * 100))
-    color = RISK_COLOR.get(risk or "", "#60a5fa")
-    st.markdown(
-        f'<div class="fs-bar" role="meter" aria-label="Model risk score" aria-valuemin="0" '
-        f'aria-valuemax="100" aria-valuenow="{pct:.1f}"><span style="width:{pct:.1f}%;background:{color}"></span></div>'
-        f'<div class="fs-muted">Model risk score {pct:.1f}% · a signal, not proof of fraud</div>',
-        unsafe_allow_html=True,
+def table(headers: Sequence[str], rows: Sequence[Sequence[str]], numeric: Sequence[int] = (), compact: bool = False, wrap: Sequence[int] = ()) -> str:
+    head = "".join(f"<th>{esc(h)}</th>" for h in headers)
+    body_rows = []
+    for row in rows:
+        cells = []
+        for index, cell in enumerate(row):
+            classes = []
+            if index in numeric:
+                classes.append("num")
+            if index in wrap:
+                classes.append("wrap")
+            klass = f' class="{" ".join(classes)}"' if classes else ""
+            cells.append(f"<td{klass}>{cell if cell.startswith('<') else esc(cell)}</td>")
+        body_rows.append("<tr>" + "".join(cells) + "</tr>")
+    table_class = "fs-table fs-table-compact" if compact else "fs-table"
+    empty = f'<tr><td colspan="{len(headers)}" class="fs-muted">No rows to show.</td></tr>' if not rows else ""
+    return (
+        f'<div class="fs-table-wrap"><table class="{table_class}"><thead><tr>{head}</tr></thead>'
+        f"<tbody>{''.join(body_rows)}{empty}</tbody></table></div>"
     )
 
 
-def timeline(status: str) -> None:
-    steps = ["ROUTED_TO_BANK", "UNDER_INVESTIGATION", "ACTION_TAKEN", "RESOLVED"]
-    current = steps.index(status) if status in steps else -1
-    items = []
-    for index, step in enumerate(["SUBMITTED", *steps]):
-        done = index <= current + 1
-        items.append(f'<li class="{"done" if done else ""}">{esc(step.replace("_", " ").title())}</li>')
-    st.markdown(f'<ol class="fs-time">{"".join(items)}</ol>', unsafe_allow_html=True)
+def show_table(headers, rows, numeric=(), compact=False, wrap=()) -> None:
+    render(table(headers, rows, numeric=numeric, compact=compact, wrap=wrap))
 
 
-def show_transactions(rows: list[dict], reveal_truth: bool = False) -> None:
-    if not rows:
-        empty("No transactions", "Purchases will appear here after a customer action or the live simulator.")
-        return
-    frame = pd.DataFrame(rows)
-    frame["amount"] = frame["amount"].map(lambda value: inr(value))
-    columns = [
-        "txn_time_display",
-        "ref",
-        "customer",
-        "bank_code",
-        "merchant_name",
-        "product_name",
-        "amount",
-        "payment_status",
-        "risk_category",
-        "probability",
-        "model_prediction",
-        "verification_status",
-    ]
-    if reveal_truth and "ground_truth" in frame.columns:
-        columns.append("ground_truth")
-    keep = [column for column in columns if column in frame.columns]
-    renamed = frame[keep].rename(
-        columns={
-            "txn_time_display": "Time",
-            "ref": "Transaction",
-            "customer": "Customer",
-            "bank_code": "Bank",
-            "merchant_name": "Merchant",
-            "product_name": "Product",
-            "amount": "Amount",
-            "payment_status": "Payment",
-            "risk_category": "Risk",
-            "probability": "Score",
-            "model_prediction": "Model",
-            "verification_status": "Verification",
-            "ground_truth": "Simulator label (demo only)",
-        }
-    )
-    st.dataframe(
-        renamed,
-        width="stretch",
-        hide_index=True,
-        column_config={
-            "Score": st.column_config.ProgressColumn("Score", min_value=0.0, max_value=1.0, format="%.2f"),
-        },
-    )
-
-
-def txn_detail(item: dict, reveal_truth: bool = False) -> None:
-    """Explain one scored transaction: amount, status, score, and the reasons behind it."""
-    st.markdown(
-        f'<div class="fs-panel"><div class="fs-row"><div>'
-        f'<div class="fs-muted">{esc(item["txn_time_display"])} · {esc(item["ref"])}</div>'
-        f'<div class="fs-amount">{esc(inr(item["amount"]))}</div>'
-        f'<div>{esc(item["merchant_name"])} · {esc(item["product_name"])}</div></div>'
-        f'<div>{badge(item.get("risk_category") or "LOW")} {badge(item["payment_status"])}</div></div></div>',
-        unsafe_allow_html=True,
-    )
-    risk_bar(item.get("probability"), item.get("risk_category"))
-    kpis(
-        [
-            ("Location", str(item["location"]), "Where it happened"),
-            ("Channel", str(item["device_type"]), "Device or rail used"),
-            ("Model prediction", str(item.get("model_prediction") or "—").replace("_", " ").title(), "Score ≥ medium band"),
-            ("Verification", str(item.get("verification_status") or "NOT_REQUIRED").replace("_", " ").title(), "Cardholder check"),
-        ]
-    )
-    indicators = item.get("indicators") or []
-    items = "".join(f"<li>{esc(text)}</li>" for text in indicators)
-    st.markdown(
-        f'<div class="fs-panel"><strong>Why the model scored it this way</strong><ul class="fs-list">{items}</ul></div>',
-        unsafe_allow_html=True,
-    )
-    if reveal_truth and item.get("ground_truth"):
-        st.caption(f"Simulator label (demo only, never shown to the model): {item['ground_truth']}")
-
-
-def notifications_panel(actor: dict, limit: int = 5) -> None:
-    items = list_notifications(actor, limit=limit)
-    unread = sum(1 for item in items if not item["is_read"])
-    head = f"Notifications · {unread} unread" if unread else "Notifications"
-    st.markdown(f"#### {esc(head)}", unsafe_allow_html=True)
-    if not items:
-        empty("No notifications", "Alerts about verifications, complaints, and cases appear here.")
-        return
-    for item in items:
-        tone = "" if item["is_read"] else " unread"
-        st.markdown(
-            f'<div class="fs-note fs-notif{tone}"><strong>{esc(item["title"])}</strong>'
-            f' <span class="fs-muted">{esc(item["when"])}</span><div>{esc(item["body"])}</div></div>',
-            unsafe_allow_html=True,
-        )
-    if unread and st.button("Mark all as read", key=f"read-all-{actor['id']}"):
-        mark_all_read(actor)
-        st.rerun()
-
-
-
-def set_flash(kind: str, message: str) -> None:
-    """Queue a one-time message that survives a st.rerun()."""
-    st.session_state["flash"] = (kind, message)
-
-
-def show_flash() -> None:
-    flash = st.session_state.pop("flash", None)
-    if not flash:
-        return
-    kind, message = flash
-    {"success": st.success, "warning": st.warning, "error": st.error}.get(kind, st.info)(message)
+def empty_state(title: str, body: str) -> None:
+    render(f'<div class="fs-card" style="text-align:left"><h3 style="margin-top:0">{esc(title)}</h3><p class="fs-note">{esc(body)}</p></div>')

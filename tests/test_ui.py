@@ -1,4 +1,4 @@
-"""Smoke tests that drive the real Streamlit app for every role and every menu page."""
+"""Page-level checks through Streamlit's AppTest: content, validation, duplicates, and theme."""
 
 from __future__ import annotations
 
@@ -7,175 +7,180 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from core.complaint_engine import REASONS
-from core.transaction_engine import set_simulation, simulation_status
+from config import DISCLAIMER
+from database.connection import db_session
+from database.models import TransactionAnalysis
+from tests.helpers import risk_raw, typical_raw, yesterday_at
 
+HARNESS = str(Path(__file__).parent / "harness" / "view_harness.py")
 ROOT = Path(__file__).resolve().parents[1]
-APP = str(ROOT / "app.py")
-PASSWORD = "Demo@12345"
-ROLE_MENUS = {
-    "priya.nair": ["Home", "Transactions", "Verification", "Complaints", "Profile"],
-    "meera.iyer": ["Dashboard", "Verification cases", "Complaints", "Transactions"],
-    "platform.admin": ["Overview", "Live monitoring", "Model", "Settings", "Activity"],
-}
 
 
-def _button(at: AppTest, label: str):
-    return next(button for button in at.button if button.label == label)
+def _page(name: str, monkeypatch=None) -> AppTest:
+    import os
 
-
-def _login(username: str, password: str = PASSWORD) -> AppTest:
-    at = AppTest.from_file(APP, default_timeout=120)
-    at.run()
-    at.text_input[0].input(username)
-    at.text_input[1].input(password)
-    _button(at, "Sign in").click()
+    os.environ["FS_PAGE"] = name
+    at = AppTest.from_file(HARNESS, default_timeout=90)
     at.run()
     return at
 
 
-def _go(at: AppTest, page: str) -> AppTest:
-    at.sidebar.radio[0].set_value(page)
-    at.run()
-    return at
+def _texts(at: AppTest) -> str:
+    parts = [m.value for m in at.markdown] + [e.value for e in at.error] + [i.value for i in at.info] + [w.value for w in at.warning] + [s.value for s in at.success] + [c.value for c in at.caption]
+    return "\n".join(str(p) for p in parts)
 
 
-def _messages(at: AppTest) -> str:
-    items = list(at.markdown) + list(at.success) + list(at.error) + list(at.warning) + list(at.info)
-    return " ".join(str(m.value) for m in items)
-
-
-def test_sign_in_page_offers_demo_accounts_and_rejects_bad_passwords():
-    at = AppTest.from_file(APP, default_timeout=120)
-    at.run()
-    assert not at.exception
-    assert at.radio[0].value == "Sign In"
-    assert "priya.nair" in _messages(at)
-    at.text_input[0].input("priya.nair")
-    at.text_input[1].input("wrong-password")
-    _button(at, "Sign in").click()
-    at.run()
-    assert not at.exception
-    assert any("Invalid username or password" in e.value for e in at.error)
-
-
-@pytest.mark.parametrize("username", list(ROLE_MENUS))
-def test_every_menu_page_renders_without_errors(username):
-    at = _login(username)
-    assert not at.exception, [e.value for e in at.exception]
-    menu = ROLE_MENUS[username]
-    assert list(at.sidebar.radio[0].options) == menu
-    for page in menu:
-        _go(at, page)
-        assert not at.exception, (page, [e.value for e in at.exception])
-        assert at.markdown, page
-
-
-def test_customer_simulated_purchase_shows_flash_and_updates_home():
-    at = _login("arjun.mehta", PASSWORD)
-    _button(at, "Simulate a normal purchase").click()
-    at.run()
-    assert not at.exception
-    assert any("Normal grocery purchase approved" in s.value for s in at.success)
-
-
-def test_customer_complaint_reason_is_a_fixed_choice():
-    at = _go(_login("sneha.rao", PASSWORD), "Complaints")
-    assert not at.exception
-    reasons = [box for box in at.selectbox if box.label == "Reason"]
-    if reasons:
-        assert list(reasons[0].options) == REASONS
-
-
-def test_customer_profile_shows_account_and_saves_home_city():
-    at = _go(_login("priya.nair", PASSWORD), "Profile")
-    assert not at.exception
-    assert "Linked account" in _messages(at)
-    assert "BANK001" in _messages(at)
-
-
-def test_bank_staff_sees_only_own_bank_in_dashboard():
-    at = _login("meera.iyer", PASSWORD)
-    assert not at.exception
-    assert "National Trust Bank" in _messages(at)
-
-
-def test_admin_model_page_reports_held_out_metrics():
-    at = _go(_login("platform.admin", PASSWORD), "Model")
-    assert not at.exception
-    text = _messages(at)
-    assert "Precision" in text and "Recall" in text and "PR-AUC" in text
-    assert "Public benchmark not run" in text
-
-
-def test_admin_can_start_and_stop_the_simulator():
-    at = _go(_login("platform.admin", PASSWORD), "Live monitoring")
-    assert not at.exception
-    _button(at, "Start").click()
-    at.run()
-    assert not at.exception
-    assert simulation_status()["running"] is True
-    _button(at, "Stop").click()
-    at.run()
-    assert not at.exception
-    assert simulation_status()["running"] is False
-
-
-def test_admin_settings_save_round_trip():
-    at = _go(_login("platform.admin", PASSWORD), "Settings")
-    assert not at.exception
-    _button(at, "Save settings").click()
-    at.run()
-    assert not at.exception
-    assert any("Settings saved" in s.value for s in at.success)
-
-
-def test_admin_activity_log_renders():
-    at = _go(_login("platform.admin", PASSWORD), "Activity")
-    assert not at.exception
-    assert at.dataframe
-
-
-def test_leaving_the_simulator_stopped_for_other_tests(seeded):
-    from core.authentication import get_actor
-    from database.connection import db_session
-    from database.models import User
-
+def _count() -> int:
     with db_session() as db:
-        admin_id = db.query(User).filter_by(username="platform.admin").one().id
-    set_simulation(get_actor(admin_id), running=False, paused=False, interval_seconds=4, batch_size=1)
-    assert simulation_status()["running"] is False
+        return db.query(TransactionAnalysis).count()
 
 
-def test_bank_analyst_can_work_a_verification_case_in_the_ui():
-    at = _go(_login("ananya.das", PASSWORD), "Verification cases")
-    assert not at.exception, [e.value for e in at.exception]
-    assert any(box.label == "Open a case" for box in at.selectbox)
-    _button(at, "Save update").click()
+def _fill(at: AppTest, raw: dict) -> None:
+    at.number_input(key="f_amount").set_value(float(raw["amount"]))
+    at.number_input(key="f_avg").set_value(float(raw["customer_avg_amount"]))
+    when = raw["transaction_time"]
+    at.date_input(key="f_date").set_value(when.date())
+    at.time_input(key="f_time_clock").set_value(when.time())
+    at.selectbox(key="f_merchant").set_value(raw["merchant_category"])
+    at.selectbox(key="f_channel").set_value(raw["channel"])
+    at.selectbox(key="f_usual_channel").set_value(raw["usual_channel"])
+    at.selectbox(key="f_hour_start").set_value(raw["usual_hour_start"])
+    at.selectbox(key="f_hour_end").set_value(raw["usual_hour_end"])
+    at.text_input(key="f_txn_city").set_value(raw["transaction_city"])
+    at.text_input(key="f_home_city").set_value(raw["home_city"])
+    at.number_input(key="f_recent").set_value(int(raw["recent_count"]))
+    at.text_input(key="f_txn_id").set_value(raw.get("transaction_id") or "")
+
+
+def _submit(at: AppTest) -> AppTest:
+    button = [b for b in at.button if b.label == "Analyze transaction"]
+    assert button, "analyze submit button missing"
+    button[0].click()
+    return at.run()
+
+
+@pytest.fixture()
+def ui_db(fresh_db):
+    return True
+
+
+def test_dashboard_onboarding_when_empty(ui_db):
+    at = _page("dashboard")
+    assert not at.exception
+    assert "No transactions analysed yet" in _texts(at)
+    assert any("Analyze a New Transaction" == b.label for b in at.button)
+
+
+def test_dashboard_numbers_after_saving(ui_db):
+    at = _page("analyze")
+    _fill(at, typical_raw(transaction_time=yesterday_at(13, 15)))
+    _submit(at)
+    assert _count() == 1
+    at = _page("dashboard")
+    text = _texts(at)
+    assert "Total analysed" in text and "Potential-fraud flag rate" in text
+    assert "0 flagged ÷ 1 analysed" in text  # the typical example is legitimate
+
+
+def test_analyze_rejects_invalid_input_without_saving(ui_db):
+    at = _page("analyze")
+    _fill(at, typical_raw())
+    at.number_input(key="f_amount").set_value(None)
+    _submit(at)
+    assert not at.exception
+    assert "must be a number" in _texts(at)
+    assert _count() == 0
+
+
+def test_analyze_shows_exact_verdict_wording_and_disclaimer(ui_db):
+    at = _page("analyze")
+    _fill(at, risk_raw(transaction_time=yesterday_at(3, 40)))
+    _submit(at)
+    text = _texts(at)
+    assert "POTENTIAL FRAUD DETECTED" in text
+    assert DISCLAIMER in " ".join(m.value for m in at.markdown)
+    assert "not a confirmed fraud finding" in " ".join(m.value for m in at.markdown)
+    assert "LEGITIMATE TRANSACTION" not in " ".join(m.value for m in at.markdown)
+    assert _count() == 1
+
+
+def test_legitimate_example_and_duplicate_notice(ui_db):
+    at = _page("analyze")
+    _fill(at, typical_raw(transaction_time=yesterday_at(13, 15)))
+    _submit(at)
+    text = " ".join(m.value for m in at.markdown)
+    assert "LEGITIMATE TRANSACTION" in text
+    assert _count() == 1
+    _submit(at)
+    assert "No new record was created" in _texts(at)
+    assert _count() == 1
+
+
+def test_history_empty_state_and_listing(ui_db):
+    at = _page("history")
+    assert "No saved analyses yet" in _texts(at)
+    at = _page("analyze")
+    _fill(at, typical_raw(transaction_time=yesterday_at(13, 15)))
+    _submit(at)
+    at = _page("history")
+    assert not at.exception
+    assert "Showing 1–1 of 1" in _texts(at)
+
+
+def test_performance_page_separates_synthetic_and_real(ui_db):
+    at = _page("performance")
+    text = _texts(at)
+    assert not at.exception
+    assert "Synthetic-data caveat" in text
+    assert "Not available" in text
+    assert "Real external benchmark" in " ".join(m.value for m in at.markdown)
+
+
+def test_theme_preference_is_saved_and_applied(ui_db):
+    import streamlit as st
+
+    from components.theme import set_theme
+    from core.settings import get_theme
+
+    at = _page("settings")
+    assert not at.exception
+    assert "Appearance" in _texts(at)
+    # AppTest cannot drive segmented controls; this exercises the same callback the widget uses.
+    set_theme("light")
+    assert get_theme() == "light"
+    assert st.session_state["theme"] == "light"
+    set_theme("dark")
+    assert get_theme() == "dark"
+
+
+def test_analysis_fails_safely_when_model_is_missing(ui_db, model_env, tmp_path):
+    model_env.setenv("FRAUDSHIELD_MODEL", str(tmp_path / "missing.joblib"))
+    at = _page("analyze")
+    _fill(at, typical_raw(transaction_time=yesterday_at(13, 15)))
+    _submit(at)
+    assert not at.exception
+    assert "Analysis is unavailable" in _texts(at)
+    assert _count() == 0
+
+
+def test_no_traceback_text_reaches_the_user(ui_db):
+    at = _page("analyze")
+    _fill(at, typical_raw(transaction_time=yesterday_at(13, 15), amount=1e9))
+    _submit(at)
+    assert "Traceback" not in _texts(at)
+    assert not at.exception
+
+
+@pytest.mark.parametrize("label, expect", [
+    ("Load a typical example", 850.0),
+    ("Load a high-risk example", 95000.0),
+])
+def test_example_buttons_fill_the_form_and_analyse(ui_db, label, expect):
+    at = _page("analyze")
+    [b for b in at.button if b.label == label][0].click()
     at.run()
     assert not at.exception
-    assert any("updated to" in s.value for s in at.success)
-
-
-def test_bank_officer_resolves_a_complaint_only_with_an_outcome():
-    at = _go(_login("rohit.kapoor", PASSWORD), "Complaints")
-    assert not at.exception, [e.value for e in at.exception]
-    status = next(box for box in at.selectbox if box.label == "Status")
-    status.set_value("RESOLVED")
-    _button(at, "Save update").click()
-    at.run()
+    assert at.number_input(key="f_amount").value == expect
+    _submit(at)
     assert not at.exception
-    assert any("Record a resolution outcome" in e.value for e in at.error)
-
-
-def test_customer_files_a_complaint_through_the_form():
-    at = _go(_login("arjun.mehta", PASSWORD), "Complaints")
-    assert not at.exception, [e.value for e in at.exception]
-    reason = next(box for box in at.selectbox if box.label == "Reason")
-    reason.set_value(REASONS[1])
-    description = next(area for area in at.text_area if area.label == "What happened?")
-    description.input("I did not make this card-not-present purchase.")
-    _button(at, "Submit complaint").click()
-    at.run()
-    assert not at.exception, [e.value for e in at.exception]
-    assert any("routed to your bank" in s.value for s in at.success)
+    assert "Risk result" in " ".join(m.value for m in at.markdown)

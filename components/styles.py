@@ -1,139 +1,176 @@
-"""Theme-aware CSS. Streamlit widgets are restyled; layout cards are custom HTML."""
+"""Global CSS built from design tokens. Covers Streamlit chrome so both themes stay readable."""
 
 from __future__ import annotations
 
 import streamlit as st
 
-THEMES = {
-    "dark": {
-        "bg": "#0b1220",
-        "bg2": "#10192b",
-        "card": "rgba(18, 26, 43, 0.92)",
-        "text": "#e8eef9",
-        "muted": "#9aa8c3",
-        "accent": "#2dd4bf",
-        "accent2": "#60a5fa",
-        "line": "rgba(148, 163, 184, 0.22)",
-        "shadow": "rgba(2, 8, 20, 0.35)",
-        "input": "#0f172a",
-    },
-    "light": {
-        "bg": "#f3f6fb",
-        "bg2": "#ffffff",
-        "card": "rgba(255, 255, 255, 0.94)",
-        "text": "#0f172a",
-        "muted": "#526077",
-        "accent": "#0f766e",
-        "accent2": "#1d4ed8",
-        "line": "rgba(15, 23, 42, 0.10)",
-        "shadow": "rgba(15, 23, 42, 0.08)",
-        "input": "#ffffff",
-    },
-}
+from components.tokens import tokens
+
+
+def _css(t: dict) -> str:
+    return f"""
+    <style>
+    :root {{
+      --fs-bg: {t['bg']}; --fs-surface: {t['surface']}; --fs-surface-2: {t['surface_2']};
+      --fs-border: {t['border']}; --fs-text: {t['text']}; --fs-muted: {t['muted']};
+      --fs-accent: {t['accent']}; --fs-accent-text: {t['accent_text']}; --fs-accent-soft: {t['accent_soft']};
+      --fs-link: {t['link']}; --fs-shadow: {t['shadow']}; --fs-input: {t['input_bg']};
+      --fs-legit-bg: {t['legit_bg']}; --fs-legit-text: {t['legit_text']}; --fs-legit-border: {t['legit_border']};
+      --fs-fraud-bg: {t['fraud_bg']}; --fs-fraud-text: {t['fraud_text']}; --fs-fraud-border: {t['fraud_border']};
+      --fs-warn-bg: {t['warn_bg']}; --fs-warn-text: {t['warn_text']};
+      --fs-info-bg: {t['info_bg']}; --fs-info-text: {t['info_text']};
+      --fs-risk-low: {t['risk_low']}; --fs-risk-medium: {t['risk_medium']}; --fs-risk-high: {t['risk_high']};
+    }}
+    html, body, .stApp, [data-testid="stAppViewContainer"] {{
+      background: var(--fs-bg) !important; color: var(--fs-text) !important;
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    }}
+    [data-testid="stHeader"] {{ background: transparent !important; }}
+    .block-container {{ padding-top: 1.6rem; padding-bottom: 3rem; max-width: 1240px; }}
+    h1, h2, h3, h4 {{ color: var(--fs-text) !important; letter-spacing: -0.01em; }}
+    h1 {{ font-size: 1.6rem !important; font-weight: 700 !important; margin-bottom: .2rem !important; }}
+    h2 {{ font-size: 1.2rem !important; font-weight: 650 !important; }}
+    h3 {{ font-size: 1.02rem !important; font-weight: 650 !important; }}
+    p, li, label, span, small, div {{ color: inherit; }}
+    .fs-muted {{ color: var(--fs-muted) !important; }}
+    .fs-page-sub {{ color: var(--fs-muted); font-size: .95rem; margin: 0 0 1.1rem 0; }}
+
+    /* Sidebar */
+    [data-testid="stSidebar"] {{
+      background: var(--fs-surface) !important; border-right: 1px solid var(--fs-border) !important;
+    }}
+    [data-testid="stSidebar"] {{ min-width: 296px !important; max-width: 296px !important; }}
+    [data-testid="stSidebarHeader"] {{ padding-top: .6rem; }}
+    [data-testid="stSidebarNav"], [data-testid="stSidebarNavItems"] {{ padding-top: .25rem; }}
+    [data-testid="stSidebarNavLink"] {{
+      border-radius: 8px; margin: 2px 8px; padding: .35rem .6rem; color: var(--fs-muted) !important;
+      transition: background .15s ease, color .15s ease;
+    }}
+    [data-testid="stSidebarNavLink"]:hover {{ background: var(--fs-surface-2); color: var(--fs-text) !important; }}
+    [data-testid="stSidebarNavLink"][aria-current="page"] {{
+      background: var(--fs-accent-soft) !important; color: var(--fs-text) !important;
+      box-shadow: inset 3px 0 0 var(--fs-accent);
+    }}
+    [data-testid="stSidebarNavLink"] span {{ color: inherit !important; font-weight: 550; }}
+    [data-testid="stSidebarNavLink"] [data-testid="stIconMaterial"] {{ color: var(--fs-accent) !important; }}
+    [data-testid="stSidebarUserContent"] {{ padding-top: 0 !important; }}
+    .fs-brand {{ display:flex; align-items:center; gap:.55rem; padding:.2rem .4rem .8rem .4rem; }}
+    .fs-brand-name {{ font-weight: 750; font-size: 1.02rem; color: var(--fs-text); line-height: 1.1; }}
+    .fs-brand-tag {{ font-size: .72rem; color: var(--fs-muted); }}
+    .fs-sidebar-foot {{ font-size: .76rem; color: var(--fs-muted); line-height: 1.4; margin-top: .6rem; }}
+
+    /* Cards and metric tiles */
+    .fs-card {{
+      background: var(--fs-surface); border: 1px solid var(--fs-border); border-radius: 12px;
+      padding: 1rem 1.1rem; box-shadow: var(--fs-shadow); margin-bottom: .8rem;
+    }}
+    .fs-kpi-label {{ font-size: .78rem; color: var(--fs-muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }}
+    .fs-kpi-value {{ font-size: 1.55rem; font-weight: 720; color: var(--fs-text); line-height: 1.2; margin-top: .15rem; }}
+    .fs-kpi-note {{ font-size: .78rem; color: var(--fs-muted); margin-top: .15rem; }}
+    .fs-kpi-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .8rem; margin-bottom: .6rem; }}
+
+    /* Verdict banners */
+    .fs-verdict {{ border-radius: 12px; padding: 1rem 1.15rem; border: 1px solid; margin-bottom: .9rem; }}
+    .fs-verdict-legit {{ background: var(--fs-legit-bg); border-color: var(--fs-legit-border); color: var(--fs-legit-text); }}
+    .fs-verdict-fraud {{ background: var(--fs-fraud-bg); border-color: var(--fs-fraud-border); color: var(--fs-fraud-text); }}
+    .fs-verdict-title {{ font-size: 1.2rem; font-weight: 750; letter-spacing: .01em; }}
+    .fs-verdict-sub {{ font-size: .9rem; margin-top: .25rem; opacity: 1; }}
+    .fs-badge {{
+      display: inline-block; padding: .14rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 700;
+      border: 1px solid currentColor; letter-spacing: .03em; white-space: nowrap;
+    }}
+    .fs-badge-LOW {{ color: var(--fs-risk-low); background: transparent; }}
+    .fs-badge-MEDIUM {{ color: var(--fs-risk-medium); background: transparent; }}
+    .fs-badge-HIGH {{ color: var(--fs-risk-high); background: transparent; }}
+    .fs-badge-legit {{ color: var(--fs-legit-text); background: var(--fs-legit-bg); border-color: var(--fs-legit-border); }}
+    .fs-badge-fraud {{ color: var(--fs-fraud-text); background: var(--fs-fraud-bg); border-color: var(--fs-fraud-border); }}
+    .fs-disclaimer {{
+      background: var(--fs-info-bg); color: var(--fs-info-text); border-radius: 10px; padding: .75rem .9rem;
+      font-size: .86rem; line-height: 1.45; margin: .6rem 0 .2rem 0; border: 1px solid var(--fs-border);
+    }}
+    .fs-note {{ font-size: .84rem; color: var(--fs-muted); line-height: 1.45; }}
+    .fs-warn {{ background: var(--fs-warn-bg); color: var(--fs-warn-text); border-radius: 10px; padding: .65rem .85rem; font-size: .88rem; margin: .4rem 0; }}
+
+    /* Tables */
+    .fs-table-wrap {{ overflow-x: auto; border: 1px solid var(--fs-border); border-radius: 10px; background: var(--fs-surface); }}
+    table.fs-table {{ width: 100%; border-collapse: collapse; font-size: .86rem; color: var(--fs-text); }}
+    table.fs-table th {{
+      text-align: left; background: var(--fs-surface-2); color: var(--fs-muted); font-weight: 650;
+      padding: .5rem .7rem; border-bottom: 1px solid var(--fs-border); white-space: nowrap;
+    }}
+    table.fs-table td {{ padding: .45rem .7rem; border-bottom: 1px solid var(--fs-border); vertical-align: top; }}
+    table.fs-table tr:last-child td {{ border-bottom: none; }}
+    table.fs-table td.num {{ text-align: right; font-variant-numeric: tabular-nums; }}
+    table.fs-table td.wrap {{ white-space: normal; min-width: 220px; }}
+    table.fs-table-compact td, table.fs-table-compact th {{ padding: .3rem .55rem; }}
+
+    /* Inputs, selects, popovers (BaseWeb) */
+    [data-baseweb="input"], [data-baseweb="base-input"], [data-baseweb="textarea"],
+    [data-baseweb="select"] > div, [data-baseweb="datepicker"] input, [data-testid="stNumberInputContainer"] {{
+      background-color: var(--fs-input) !important; color: var(--fs-text) !important;
+      border-color: var(--fs-border) !important;
+    }}
+    [data-baseweb="input"] input, [data-baseweb="base-input"] input, [data-baseweb="textarea"] textarea,
+    [data-baseweb="select"] div, [data-baseweb="select"] span, [data-testid="stNumberInput"] input {{
+      color: var(--fs-text) !important; -webkit-text-fill-color: var(--fs-text) !important;
+    }}
+    [data-baseweb="input"] > div, [data-baseweb="select"] > div {{ border-color: var(--fs-border) !important; }}
+    [data-testid="stNumberInput"] button {{ background: var(--fs-surface-2) !important; color: var(--fs-text) !important; border-color: var(--fs-border) !important; }}
+    [data-testid="stNumberInput"] button svg {{ fill: var(--fs-text) !important; }}
+    [data-baseweb="popover"] > div, [data-baseweb="popover"] ul, [data-baseweb="menu"], [role="listbox"] {{
+      background: var(--fs-surface) !important; color: var(--fs-text) !important; border: 1px solid var(--fs-border) !important;
+    }}
+    [data-baseweb="menu"] li, [role="option"] {{ background: var(--fs-surface) !important; color: var(--fs-text) !important; }}
+    [data-baseweb="menu"] li:hover, [role="option"]:hover, [role="option"][aria-selected="true"] {{
+      background: var(--fs-surface-2) !important; color: var(--fs-text) !important;
+    }}
+    [data-testid="stTooltipContent"], [data-baseweb="tooltip"] > div, [role="tooltip"] {{
+      background: var(--fs-surface-2) !important; color: var(--fs-text) !important; border: 1px solid var(--fs-border) !important;
+    }}
+    [data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label, label[data-testid="stWidgetLabel"] {{
+      color: var(--fs-text) !important; font-weight: 550; font-size: .9rem;
+    }}
+    [data-testid="stCaptionContainer"], .stCaption, [data-testid="stCaptionContainer"] p {{ color: var(--fs-muted) !important; }}
+
+    /* Buttons */
+    .stButton button, .stDownloadButton button, .stFormSubmitButton button {{
+      border-radius: 9px !important; font-weight: 620 !important; border: 1px solid var(--fs-border) !important;
+      background: var(--fs-surface-2) !important; color: var(--fs-text) !important;
+    }}
+    .stButton button:hover, .stDownloadButton button:hover, .stFormSubmitButton button:hover {{
+      border-color: var(--fs-accent) !important; color: var(--fs-text) !important;
+    }}
+    .stButton button[kind="primary"], .stFormSubmitButton button[kind="primary"],
+    [data-testid="stBaseButton-primary"] {{
+      background: var(--fs-accent) !important; color: var(--fs-accent-text) !important; border-color: var(--fs-accent) !important;
+    }}
+    .stButton button[kind="primary"] *, [data-testid="stBaseButton-primary"] * {{ color: var(--fs-accent-text) !important; }}
+    [data-testid="stBaseButton-segmented_control"], [data-testid="stBaseButton-segmentedControl"] {{ color: var(--fs-text) !important; }}
+    [data-testid="stSegmentedControl"] button {{ background: var(--fs-surface-2) !important; color: var(--fs-text) !important; border-color: var(--fs-border) !important; }}
+    [data-testid="stSegmentedControl"] button[aria-checked="true"], [data-testid="stSegmentedControl"] button[aria-selected="true"] {{
+      background: var(--fs-accent) !important; color: var(--fs-accent-text) !important;
+    }}
+
+    /* Uploader, expander, alerts, tabs, toggle */
+    [data-testid="stFileUploaderDropzone"] {{ background: var(--fs-surface) !important; border: 1.5px dashed var(--fs-border) !important; }}
+    [data-testid="stFileUploaderDropzone"] * {{ color: var(--fs-text) !important; }}
+    [data-testid="stFileUploaderDeleteBtn"] button, [data-testid="stFileUploaderDropzone"] button {{ background: var(--fs-surface-2) !important; color: var(--fs-text) !important; }}
+    [data-testid="stExpander"] details, [data-testid="stExpander"] summary {{
+      background: var(--fs-surface) !important; color: var(--fs-text) !important; border-color: var(--fs-border) !important;
+    }}
+    [data-testid="stAlert"] {{ border-radius: 10px; }}
+    [data-testid="stAlert"] * {{ color: inherit; }}
+    .stTabs [data-baseweb="tab"] {{ color: var(--fs-muted) !important; }}
+    .stTabs [aria-selected="true"] {{ color: var(--fs-text) !important; }}
+    .stTabs [data-baseweb="tab-highlight"] {{ background: var(--fs-accent) !important; }}
+    [data-testid="stForm"] {{ background: var(--fs-surface); border: 1px solid var(--fs-border); border-radius: 12px; padding: 1rem 1.1rem; }}
+    [data-testid="stMetricValue"] {{ color: var(--fs-text) !important; }}
+    hr {{ border-color: var(--fs-border) !important; }}
+    a {{ color: var(--fs-link) !important; }}
+    code {{ color: var(--fs-text) !important; background: var(--fs-surface-2) !important; }}
+    </style>
+    """
 
 
 def inject_css(theme: str) -> None:
-    color = THEMES[theme]
-    st.markdown(
-        f"""
-        <style>
-        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Source+Sans+3:wght@400;600;700&display=swap');
-        .stApp {{
-          color: {color["text"]};
-          background:
-            radial-gradient(1000px 420px at 0% -10%, rgba(45, 212, 191, .18), transparent 55%),
-            radial-gradient(800px 380px at 100% 0%, rgba(96, 165, 250, .16), transparent 50%),
-            {color["bg"]};
-          overflow-x: hidden;
-        }}
-        html, body, [class*="css"] {{
-          font-family: "Source Sans 3", "Segoe UI", sans-serif;
-        }}
-        h1, h2, h3, .fs-brand {{
-          font-family: Outfit, "Segoe UI", sans-serif;
-          letter-spacing: -0.03em;
-        }}
-        [data-testid="stSidebar"] {{
-          background: {color["bg2"]};
-          border-right: 1px solid {color["line"]};
-        }}
-        [data-testid="stHeader"] {{ background: transparent; }}
-        .fs-hero, .fs-kpi, .fs-panel, .fs-note {{
-          background: {color["card"]};
-          border: 1px solid {color["line"]};
-          border-radius: 18px;
-          box-shadow: 0 12px 32px {color["shadow"]};
-          animation: fs-rise .45s ease both;
-        }}
-        .fs-hero {{ display: flex; gap: 16px; align-items: center; padding: 18px 20px; margin-bottom: 14px; }}
-        .fs-hero h1 {{ margin: 0; font-size: 1.8rem; }}
-        .fs-hero p {{ margin: 4px 0 0; color: {color["muted"]}; }}
-        .fs-kpis {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 8px 0 16px; }}
-        .fs-kpi {{ padding: 14px 16px; transition: transform .18s ease, border-color .18s ease; }}
-        .fs-kpi:hover {{ transform: translateY(-2px); border-color: {color["accent"]}; }}
-        .fs-kpi span {{ display: block; color: {color["muted"]}; font-size: .82rem; font-weight: 600; }}
-        .fs-kpi strong {{ display: block; font-size: 1.45rem; margin-top: 4px; font-family: Outfit, sans-serif; }}
-        .fs-panel {{ padding: 14px 16px; margin-bottom: 12px; }}
-        .fs-note {{ padding: 12px 14px; color: {color["muted"]}; }}
-        .fs-badge {{
-          display: inline-flex; align-items: center; gap: 6px;
-          border-radius: 999px; padding: 3px 10px; font-size: .78rem; font-weight: 700;
-          border: 1px solid {color["line"]}; margin-right: 6px;
-        }}
-        .fs-low {{ color: #047857; background: rgba(16, 185, 129, .15); }}
-        .fs-medium {{ color: #b45309; background: rgba(245, 158, 11, .18); }}
-        .fs-high {{ color: #be123c; background: rgba(244, 63, 94, .16); animation: fs-pulse 2.2s ease infinite; }}
-        .fs-ok {{ color: {color["accent"]}; background: rgba(45, 212, 191, .12); }}
-        .fs-neutral {{ color: {color["text"]}; background: transparent; }}
-        .fs-live::before {{
-          content: ""; width: 8px; height: 8px; border-radius: 50%; background: #22c55e;
-          display: inline-block; margin-right: 6px; animation: fs-pulse 1.4s infinite;
-        }}
-        .fs-time {{ list-style: none; padding: 0; margin: 8px 0 0; }}
-        .fs-time li {{
-          position: relative; padding: 0 0 12px 18px; color: {color["muted"]};
-        }}
-        .fs-time li::before {{
-          content: ""; position: absolute; left: 0; top: 6px; width: 8px; height: 8px; border-radius: 50%;
-          background: {color["line"]};
-        }}
-        .fs-time li.done {{ color: {color["text"]}; font-weight: 700; }}
-        .fs-time li.done::before {{ background: {color["accent"]}; }}
-        .stButton > button {{
-          border-radius: 12px; font-weight: 700; transition: transform .15s ease, box-shadow .15s ease;
-        }}
-        .stButton > button:hover {{ transform: translateY(-1px); box-shadow: 0 8px 18px {color["shadow"]}; }}
-        .stButton > button:active {{ transform: translateY(0); }}
-        div[data-testid="stForm"] {{
-          background: {color["card"]}; border: 1px solid {color["line"]}; border-radius: 16px; padding: 12px 14px 4px;
-        }}
-        .fs-page h2 {{ margin: 2px 0 2px; font-size: 1.6rem; }}
-        .fs-page p {{ margin: 0 0 14px; color: {color["muted"]}; }}
-        .fs-muted {{ color: {color["muted"]}; font-size: .85rem; }}
-        .fs-amount {{ font-family: Outfit, sans-serif; font-size: 1.9rem; font-weight: 700; margin: 2px 0; }}
-        .fs-row {{ display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }}
-        .fs-bar {{ height: 10px; border-radius: 999px; background: {color["line"]}; overflow: hidden; margin: 10px 0 4px; }}
-        .fs-bar > span {{ display: block; height: 100%; border-radius: 999px; transition: width .4s ease; }}
-        .fs-list {{ margin: 6px 0 0 18px; padding: 0; color: {color["text"]}; }}
-        .fs-list li {{ margin-bottom: 4px; }}
-        .fs-notif {{ margin-bottom: 8px; padding: 10px 14px; }}
-        .fs-notif.unread {{ border-left: 4px solid {color["accent"]}; }}
-        div[data-testid="stMetric"] {{ background: {color["card"]}; border: 1px solid {color["line"]}; border-radius: 14px; padding: 10px 14px; }}
-        @keyframes fs-rise {{
-          from {{ opacity: 0; transform: translateY(8px); }}
-          to {{ opacity: 1; transform: none; }}
-        }}
-        @keyframes fs-pulse {{
-          0%, 100% {{ opacity: 1; }}
-          50% {{ opacity: .55; }}
-        }}
-        @media (max-width: 800px) {{
-          .fs-row {{ flex-direction: column; }}
-          .fs-hero {{ flex-direction: column; align-items: flex-start; }}
-          .fs-hero h1 {{ font-size: 1.45rem; }}
-          .fs-kpis {{ grid-template-columns: 1fr 1fr; }}
-        }}
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown(_css(tokens(theme)), unsafe_allow_html=True)

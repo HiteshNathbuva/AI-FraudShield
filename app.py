@@ -1,51 +1,53 @@
-"""AI FraudShield entry point."""
+"""AI FraudShield: one Streamlit app for machine-learning fraud risk analysis.
+
+Run with `streamlit run app.py`. Pages live in `views/`; shared logic lives in `core/`.
+"""
 
 from __future__ import annotations
 
+import logging
+
 import streamlit as st
 
+from components.navigation import PAGES, render_footer
 from components.styles import inject_css
-from components.theme import ensure_theme
-from core.authentication import get_actor
+from components.theme import current_theme
+from config import APP_NAME, ROOT
+from core.logs import configure_logging
 from database.connection import init_db
-from database.seed import seed_if_empty
-from portal.auth_screen import render_auth
-from portal.live import background_engine
 
-st.set_page_config(page_title="AI FraudShield", page_icon="🛡️", layout="wide")
+st.set_page_config(page_title=APP_NAME, page_icon=str(ROOT / "assets" / "logo.svg"), layout="wide", initial_sidebar_state="expanded")
+
+configure_logging()
+_LOG = logging.getLogger("fraudshield.app")
 
 try:
     init_db()
-    seed_if_empty()
-    from ml.train import ensure_model
-
-    ensure_model()
-except Exception as exc:  # noqa: BLE001
-    st.error(f"Database initialization failed: {exc}")
+except Exception:  # noqa: BLE001 - show a short message, keep the details in the log
+    _LOG.exception("Database initialisation failed")
+    st.error("The database could not be opened. Check the file permissions and the FRAUDSHIELD_DB setting. Details were written to logs/fraudshield.log.")
     st.stop()
 
-theme = ensure_theme()
+from views import analyze, bulk, dashboard, history, performance, settings  # noqa: E402
+
+theme = current_theme()
 inject_css(theme)
+st.logo(str(ROOT / "assets" / "logo.svg"), size="medium")
 
-user_id = st.session_state.get("user_id")
-actor = get_actor(user_id) if user_id is not None else None
+pages = [
+    st.Page(dashboard.render, title=PAGES[0][0], icon=PAGES[0][1], default=True, url_path="dashboard"),
+    st.Page(analyze.render, title=PAGES[1][0], icon=PAGES[1][1], url_path="analyze"),
+    st.Page(bulk.render, title=PAGES[2][0], icon=PAGES[2][1], url_path="bulk"),
+    st.Page(history.render, title=PAGES[3][0], icon=PAGES[3][1], url_path="history"),
+    st.Page(performance.render, title=PAGES[4][0], icon=PAGES[4][1], url_path="performance"),
+    st.Page(settings.render, title=PAGES[5][0], icon=PAGES[5][1], url_path="settings"),
+]
+navigation = st.navigation(pages, position="sidebar")
+st.session_state["_pages"] = {"analyze": pages[1], "history": pages[3]}
+render_footer()
 
-if actor is None:
-    st.session_state.pop("user_id", None)
-    render_auth()
-    st.stop()
-
-from components.navigation import render_sidebar  # noqa: E402
-
-page = render_sidebar(actor)
-# Keeps the simulator and verification timers running on every page.
-background_engine()
-
-if actor["role"] == "customer":
-    from portal.customer import render as render_portal
-elif actor["role"] == "bank_staff":
-    from portal.bank import render as render_portal
-else:
-    from portal.admin import render as render_portal
-
-render_portal(actor, page)
+try:
+    navigation.run()
+except Exception:  # noqa: BLE001 - never expose tracebacks to users
+    _LOG.exception("Unhandled error while rendering a page")
+    st.error("Something went wrong while loading this page. The details were written to logs/fraudshield.log. Try again or return to the Dashboard.")
