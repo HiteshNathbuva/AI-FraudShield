@@ -184,3 +184,22 @@ def test_example_buttons_fill_the_form_and_analyse(ui_db, label, expect):
     _submit(at)
     assert not at.exception
     assert "Risk result" in " ".join(m.value for m in at.markdown)
+
+
+def test_history_detail_shows_malicious_city_as_literal_text(ui_db):
+    """End to end: a markup-like city is saved, then rendered in History as text, not HTML."""
+    payload = "<img src=x onerror=alert(1)>"
+    at = _page("analyze")
+    _fill(at, typical_raw(transaction_time=yesterday_at(13, 15), transaction_city=payload))
+    _submit(at)
+    assert _count() == 1
+    with db_session() as db:
+        reference = db.query(TransactionAnalysis.reference).one()[0]
+
+    at = _page("history")
+    at.selectbox(key="h_open").set_value(reference)
+    at.run()
+    assert not at.exception
+    markdown = "\n".join(m.value for m in at.markdown)
+    assert "<img src=x" not in markdown
+    assert "&lt;img src=x onerror=alert(1)&gt;" in markdown

@@ -60,7 +60,20 @@ def disclaimer() -> None:
     render(f'<div class="fs-disclaimer">{esc(DISCLAIMER)}</div>')
 
 
-def table(headers: Sequence[str], rows: Sequence[Sequence[str]], numeric: Sequence[int] = (), compact: bool = False, wrap: Sequence[int] = ()) -> str:
+def table(
+    headers: Sequence[str],
+    rows: Sequence[Sequence[str]],
+    numeric: Sequence[int] = (),
+    compact: bool = False,
+    wrap: Sequence[int] = (),
+    raw_html: bool = False,
+) -> str:
+    """Build an HTML table. Every cell is escaped unless ``raw_html=True``.
+
+    Cells often hold user-supplied text (city, merchant, CSV values), so escaping is the default.
+    ``raw_html=True`` is an explicit opt-in for trusted markup built by this app; no caller should pass
+    user input through it.
+    """
     head = "".join(f"<th>{esc(h)}</th>" for h in headers)
     body_rows = []
     for row in rows:
@@ -72,7 +85,8 @@ def table(headers: Sequence[str], rows: Sequence[Sequence[str]], numeric: Sequen
             if index in wrap:
                 classes.append("wrap")
             klass = f' class="{" ".join(classes)}"' if classes else ""
-            cells.append(f"<td{klass}>{cell if cell.startswith('<') else esc(cell)}</td>")
+            content = ("" if cell is None else str(cell)) if raw_html else esc(cell)
+            cells.append(f"<td{klass}>{content}</td>")
         body_rows.append("<tr>" + "".join(cells) + "</tr>")
     table_class = "fs-table fs-table-compact" if compact else "fs-table"
     empty = f'<tr><td colspan="{len(headers)}" class="fs-muted">No rows to show.</td></tr>' if not rows else ""
@@ -82,8 +96,8 @@ def table(headers: Sequence[str], rows: Sequence[Sequence[str]], numeric: Sequen
     )
 
 
-def show_table(headers, rows, numeric=(), compact=False, wrap=()) -> None:
-    render(table(headers, rows, numeric=numeric, compact=compact, wrap=wrap))
+def show_table(headers, rows, numeric=(), compact=False, wrap=(), raw_html=False) -> None:
+    render(table(headers, rows, numeric=numeric, compact=compact, wrap=wrap, raw_html=raw_html))
 
 
 def empty_state(title: str, body: str) -> None:

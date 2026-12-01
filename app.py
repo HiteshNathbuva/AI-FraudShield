@@ -16,7 +16,7 @@ from config import APP_NAME, ROOT
 from core.logs import configure_logging
 from database.connection import init_db
 
-st.set_page_config(page_title=APP_NAME, page_icon=str(ROOT / "assets" / "logo.svg"), layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title=APP_NAME, page_icon=str(ROOT / "assets" / "logo.svg"), layout="wide", initial_sidebar_state="auto")
 
 configure_logging()
 _LOG = logging.getLogger("fraudshield.app")

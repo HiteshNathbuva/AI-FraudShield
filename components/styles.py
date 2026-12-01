@@ -20,6 +20,8 @@ def _css(t: dict) -> str:
       --fs-warn-bg: {t['warn_bg']}; --fs-warn-text: {t['warn_text']};
       --fs-info-bg: {t['info_bg']}; --fs-info-text: {t['info_text']};
       --fs-risk-low: {t['risk_low']}; --fs-risk-medium: {t['risk_medium']}; --fs-risk-high: {t['risk_high']};
+      --fs-toggle-off: {t['toggle_off']}; --fs-toggle-off-border: {t['toggle_off_border']};
+      --fs-toggle-knob-off: {t['toggle_knob_off']}; --fs-toggle-knob-on: {t['toggle_knob_on']};
     }}
     html, body, .stApp, [data-testid="stAppViewContainer"] {{
       background: var(--fs-bg) !important; color: var(--fs-text) !important;
@@ -145,10 +147,30 @@ def _css(t: dict) -> str:
       background: var(--fs-accent) !important; color: var(--fs-accent-text) !important; border-color: var(--fs-accent) !important;
     }}
     .stButton button[kind="primary"] *, [data-testid="stBaseButton-primary"] * {{ color: var(--fs-accent-text) !important; }}
-    [data-testid="stBaseButton-segmented_control"], [data-testid="stBaseButton-segmentedControl"] {{ color: var(--fs-text) !important; }}
-    [data-testid="stSegmentedControl"] button {{ background: var(--fs-surface-2) !important; color: var(--fs-text) !important; border-color: var(--fs-border) !important; }}
-    [data-testid="stSegmentedControl"] button[aria-checked="true"], [data-testid="stSegmentedControl"] button[aria-selected="true"] {{
-      background: var(--fs-accent) !important; color: var(--fs-accent-text) !important;
+    /* Segmented control (Settings > Theme). Streamlit 1.51 marks the selected segment with
+       data-testid "stBaseButton-segmented_controlActive"; both states are set explicitly so the
+       label contrast does not depend on Streamlit's built-in palette. */
+    [data-testid="stBaseButton-segmented_control"], [data-testid="stBaseButton-segmented_controlActive"] {{
+      background: var(--fs-surface-2) !important; color: var(--fs-text) !important; border: 1px solid var(--fs-border) !important;
+    }}
+    [data-testid="stBaseButton-segmented_control"] *, [data-testid="stBaseButton-segmented_controlActive"] * {{ color: inherit !important; }}
+    [data-testid="stBaseButton-segmented_controlActive"] {{
+      background: var(--fs-accent) !important; color: var(--fs-accent-text) !important; border-color: var(--fs-accent) !important;
+    }}
+
+    /* Sidebar theme switch. The unchecked track needs a visible fill and border on light backgrounds. */
+    [data-testid="stSidebar"] label[data-baseweb="checkbox"] > div:first-child {{
+      background: var(--fs-toggle-off) !important; border: 1px solid var(--fs-toggle-off-border) !important;
+      box-sizing: border-box;
+    }}
+    [data-testid="stSidebar"] label[data-baseweb="checkbox"] > div:first-child > div {{
+      background: var(--fs-toggle-knob-off) !important;
+    }}
+    [data-testid="stSidebar"] label[data-baseweb="checkbox"]:has(input:checked) > div:first-child {{
+      background: var(--fs-accent) !important; border-color: var(--fs-accent) !important;
+    }}
+    [data-testid="stSidebar"] label[data-baseweb="checkbox"]:has(input:checked) > div:first-child > div {{
+      background: var(--fs-toggle-knob-on) !important;
     }}
 
     /* Uploader, expander, alerts, tabs, toggle */
