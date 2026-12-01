@@ -1,0 +1,39 @@
+{
+  "algorithm": "XGBoost",
+  "trained_at": "2026-12-01T05:51:59+00:00",
+  "n_train": 3150,
+  "n_test": 1050,
+  "features": [
+    "amount",
+    "hour",
+    "amount_to_avg",
+    "unusual_hour",
+    "unfamiliar_location",
+    "new_device",
+    "recent_count",
+    "merchant_code"
+  ],
+  "disclaimer": "Scores come from a synthetic behavioral model. They are not evidence of real-world card-fraud accuracy. Kaggle PCA features are never mixed into this model.",
+  "kaggle": {
+    "available": false,
+    "reason": "Place the ULB creditcard.csv at data/kaggle/creditcard.csv to train the separate benchmark."
+  },
+  "precision": 0.9213,
+  "recall": 0.8119,
+  "f1": 0.8632,
+  "pr_auc": 0.8198,
+  "accuracy_not_for_decision": 0.9505,
+  "confusion_matrix": [
+    [
+      834,
+      14
+    ],
+    [
+      38,
+      164
+    ]
+  ],
+  "cutoff": 0.5,
+  "test_positives": 202,
+  "test_rows": 1050
+}
